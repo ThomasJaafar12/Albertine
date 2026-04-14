@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_data.title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-body: linear-gradient(135deg, #f4ebff 0%, #e0e7ff 50%, #fce7f3 100%);
+            --bg-surface: rgba(255, 255, 255, 0.45);
+            --bg-surface-blur: rgba(255, 255, 255, 0.62);
+            --text-primary: #1e1b4b;
+            --text-secondary: #4338ca;
+            --border-color: rgba(255, 255, 255, 0.62);
+            --accent-primary: #ec4899;
+            --chart-c1: #ec4899;
+            --chart-c2: rgba(255, 255, 255, 0.9);
+            --chart-d1: #3b82f6;
+            --chart-d2: #8b5cf6;
+            --chart-d3: #ec4899;
+            --shadow: 0 8px 32px rgba(31, 38, 135, 0.08);
+            --sidebar-width: 320px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: var(--bg-body);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-width);
+            background: var(--bg-surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-right: 1px solid var(--border-color);
+            padding: 32px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            overflow-y: auto;
+            z-index: 10;
+            transition: margin-left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .sidebar.collapsed {
+            margin-left: calc(var(--sidebar-width) * -1);
+        }
+
+        .brand {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .brand span {
+            color: var(--accent-primary);
+        }
+
+        .filter-section {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .filter-section h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        select {
+            appearance: none;
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.4);
+            color: var(--text-primary);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.875rem;
+            outline: none;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        select:focus {
+            border-color: var(--accent-primary);
+            background: rgba(255, 255, 255, 0.82);
+            box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.15);
+        }
+
+        select:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.45);
+            border: 1px solid var(--border-color);
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .main-wrapper {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .top-navbar {
+            display: flex;
+            align-items: center;
+            padding: 16px 32px;
+            background: var(--bg-surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-color);
+            gap: 24px;
+            z-index: 5;
+        }
+
+        .toggle-sidebar-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-primary);
+            transition: background 0.2s;
+        }
+
+        .toggle-sidebar-btn:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 8px 16px;
+            border-radius: 8px;
+        }
+
+        .nav-links a.active {
+            background: var(--bg-surface-blur);
+            color: var(--text-primary);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+        }
+
+        .nav-links a.disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .header-titles h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 0 0 4px 0;
+            letter-spacing: -1px;
+        }
+
+        .header-titles p {
+            margin: 0;
+            color: var(--text-secondary);
+            font-size: 0.92rem;
+        }
+
+        .viz-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            grid-template-rows: 410px auto;
+            gap: 24px;
+            flex: 1;
+        }
+
+        .card {
+            background: var(--bg-surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .card-header h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .card-header small {
+            color: var(--text-secondary);
+            font-size: 0.82rem;
+        }
+
+        .card-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .map-reset-btn {
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.38));
+            color: var(--text-primary);
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 10px 24px rgba(31, 38, 135, 0.1);
+            transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+        }
+
+        .map-reset-btn:hover {
+            transform: translateY(-1px);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.5));
+        }
+
+        .map-reset-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .map-card {
+            grid-column: 1 / 2;
+            grid-row: 1 / 3;
+        }
+
+        .chart-card {
+            grid-column: 2 / 3;
+            grid-row: 1 / 2;
+        }
+
+        .donut-card {
+            grid-column: 2 / 3;
+            grid-row: 2 / 3;
+        }
+
+        #map {
+            flex: 1;
+            border-radius: 12px;
+            background: transparent;
+            min-height: 320px;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            min-height: 240px;
+        }
+
+        .leaflet-popup-content-wrapper {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.42));
+            color: var(--text-primary);
+            border-radius: 16px;
+            box-shadow: 0 18px 34px rgba(31, 38, 135, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(255, 255, 255, 0.78);
+        }
+
+        .leaflet-popup-content {
+            margin: 14px 16px;
+            min-width: 250px;
+        }
+
+        .custom-popup {
+            display: grid;
+            gap: 12px;
+        }
+
+        .custom-popup-kicker {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+        }
+
+        .custom-popup strong {
+            color: var(--accent-primary);
+            font-size: 1.1rem;
+        }
+
+        .custom-popup-grid {
+            display: grid;
+            gap: 10px;
+        }
+
+        .custom-popup-row {
+            display: grid;
+            gap: 2px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.36);
+            border: 1px solid rgba(255, 255, 255, 0.62);
+        }
+
+        .custom-popup-row span {
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+        }
+
+        .custom-popup-row b {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .footer-note {
+            margin-top: 16px;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        @media (max-width: 1024px) {
+            body {
+                flex-direction: column;
+                overflow: auto;
+            }
+
+            .sidebar {
+                width: 100%;
+                min-width: 100%;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+
+            .sidebar.collapsed {
+                margin-left: 0;
+                max-height: 0;
+                padding-top: 0;
+                padding-bottom: 0;
+                overflow: hidden;
+            }
+
+            .viz-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+            }
+
+            .map-card,
+            .chart-card,
+            .donut-card {
+                grid-column: auto;
+                grid-row: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-primary);">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+            </svg>
+            Das <span>dash</span>
+        </div>
+
+        <div class="filter-section">
+            <h3>Paramètres Globaux</h3>
+            <div class="input-group">
+                <label for="campaignSelect">Année de campagne</label>
+                <select id="campaignSelect"></select>
+            </div>
+            <div class="input-group">
+                <label for="regionSelect">Région</label>
+                <select id="regionSelect"></select>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <h3>Démographie</h3>
+            <div class="input-group">
+                <label for="diseaseSelect">Maladie</label>
+                <select id="diseaseSelect"></select>
+            </div>
+            <div class="input-group">
+                <label for="ageSelect">Tranche d'âge cible</label>
+                <select id="ageSelect"></select>
+            </div>
+            <div class="input-group">
+                <label for="primoSelect">Primo-vaccination</label>
+                <select id="primoSelect"></select>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <h3>État</h3>
+            <span class="pill" id="recordCountPill"></span>
+            <span class="pill" id="coveragePill"></span>
+            {% if app_data.preview_mode %}
+            <span class="pill">Aperçu figé sur données synthétiques</span>
+            {% endif %}
+        </div>
+    </aside>
+
+    <div class="main-wrapper">
+        <nav class="top-navbar">
+            <button class="toggle-sidebar-btn" id="toggleBtn" aria-label="Afficher ou masquer la barre latérale">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+            <div class="nav-links">
+                <a href="#" class="active">Campagne Grippe</a>
+                <a href="#" class="disabled">Bilan Prévention (À venir)</a>
+                <a href="#" class="disabled">Dépistage Cancers (À venir)</a>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <header class="header-titles">
+                <h1>{{ app_data.title }}</h1>
+                <p>{{ app_data.subtitle }}</p>
+            </header>
+
+            <div class="viz-grid">
+                <div class="card map-card">
+                    <div class="card-header">
+                        <h2>Taux de pénétration par région</h2>
+                        <div class="card-header-actions">
+                            <button type="button" id="resetRegionBtn" class="map-reset-btn">France entière</button>
+                            <small id="mapSummary">Calculé à partir des invitations et remboursements filtrés.</small>
+                        </div>
+                    </div>
+                    <div id="map"></div>
+                    <div class="footer-note">Le taux de pénétration est affiché uniquement lorsque les invitations sont strictement positives.</div>
+                </div>
+
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h2>Invitations vs Remboursements</h2>
+                        <small id="chartSummary">Vue hebdomadaire sur le périmètre actif.</small>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="comboChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card donut-card">
+                    <div class="card-header">
+                        <h2>Répartition synthétique par professionnel</h2>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="donutChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const appData = {{ app_data | tojson }};
+        const previewMode = Boolean(appData.preview_mode);
+        const sidebar = document.getElementById('sidebar');
+        const toggleBtn = document.getElementById('toggleBtn');
+        const controls = {
+            campaign: document.getElementById('campaignSelect'),
+            region: document.getElementById('regionSelect'),
+            disease: document.getElementById('diseaseSelect'),
+            age: document.getElementById('ageSelect'),
+            primo: document.getElementById('primoSelect'),
+        };
+        const recordCountPill = document.getElementById('recordCountPill');
+        const coveragePill = document.getElementById('coveragePill');
+        const mapSummary = document.getElementById('mapSummary');
+        const chartSummary = document.getElementById('chartSummary');
+        const resetRegionBtn = document.getElementById('resetRegionBtn');
+
+        let comboChart;
+        let donutChart;
+        let map;
+        let geoJsonLayer;
+        let franceBounds;
+        const state = { ...appData.initial_state };
+
+        function populateSelect(selectElement, options, selectedValue) {
+            selectElement.innerHTML = '';
+            for (const option of options) {
+                const node = document.createElement('option');
+                node.value = option;
+                node.textContent = option;
+                if (option === selectedValue) {
+                    node.selected = true;
+                }
+                selectElement.appendChild(node);
+            }
+            if (previewMode) {
+                selectElement.disabled = true;
+            }
+        }
+
+        function filterBaseRecords() {
+            return appData.records.filter((record) => {
+                if (state.campaign !== 'Toutes' && record.campaign !== state.campaign) return false;
+                if (state.disease !== 'Toutes' && record.disease !== state.disease) return false;
+                if (state.age !== 'Toutes' && record.age !== state.age) return false;
+                if (state.primo !== 'Toutes' && record.primo !== state.primo) return false;
+                return true;
+            });
+        }
+
+        function filterRegionRecords(baseRecords) {
+            if (state.region === 'France entière') return baseRecords;
+            return baseRecords.filter((record) => record.region === state.region);
+        }
+
+        function aggregateWeekly(records) {
+            const buckets = new Map();
+            for (const record of records) {
+                if (record.week === null || record.week === undefined) continue;
+                if (!buckets.has(record.week)) {
+                    buckets.set(record.week, {
+                        week: record.week,
+                        label: record.week_label || `S${String(record.week).padStart(2, '0')}`,
+                        invitations: 0,
+                        reimbursements: 0,
+                    });
+                }
+                const bucket = buckets.get(record.week);
+                if (record.prestation_code === 'INV') bucket.invitations += record.quantity;
+                if (record.prestation_code === 'VACREMB') bucket.reimbursements += record.quantity;
+            }
+            return [...buckets.values()].sort((left, right) => left.week - right.week);
+        }
+
+        function aggregateRegions(records) {
+            const buckets = new Map();
+            for (const record of records) {
+                if (!record.region) continue;
+                if (!buckets.has(record.region)) {
+                    buckets.set(record.region, {
+                        region: record.region,
+                        invitations: 0,
+                        reimbursements: 0,
+                        recours_ratio: null,
+                    });
+                }
+                const bucket = buckets.get(record.region);
+                if (record.prestation_code === 'INV') bucket.invitations += record.quantity;
+                if (record.prestation_code === 'VACREMB') bucket.reimbursements += record.quantity;
+            }
+            for (const bucket of buckets.values()) {
+                bucket.penetration = bucket.invitations > 0 ? (bucket.reimbursements / bucket.invitations) * 100 : null;
+                bucket.recours_ratio = bucket.reimbursements > 0 ? (bucket.invitations / bucket.reimbursements) : null;
+            }
+            return buckets;
+        }
+
+        function getCoverageLabel(regionAggregates) {
+            const values = [...regionAggregates.values()].map((item) => item.penetration).filter((value) => Number.isFinite(value));
+            if (!values.length) return 'Couverture indisponible';
+            const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+            return `Couverture moyenne ${average.toFixed(1)}%`;
+        }
+
+        function interpolateChannel(start, end, factor) {
+            return Math.round(start + (end - start) * factor);
+        }
+
+        function interpolateColor(startColor, endColor, factor) {
+            const clampedFactor = Math.max(0, Math.min(factor, 1));
+            const start = startColor.match(/\w\w/g).map((value) => parseInt(value, 16));
+            const end = endColor.match(/\w\w/g).map((value) => parseInt(value, 16));
+            const mixed = start.map((channel, index) => interpolateChannel(channel, end[index], clampedFactor));
+            return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+        }
+
+        function getRecoursScale(regionAggregates) {
+            const values = [...regionAggregates.values()]
+                .map((item) => item.recours_ratio)
+                .filter((value) => Number.isFinite(value));
+            if (!values.length) {
+                return { min: 0, max: 1, logMin: 0, logMax: Math.log1p(1) };
+            }
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            return {
+                min,
+                max,
+                logMin: Math.log1p(min),
+                logMax: Math.log1p(max),
+            };
+        }
+
+        function applyMapStyle(feature, regionAggregates, recoursScale) {
+            const region = regionAggregates.get(feature.properties.nom);
+            const recoursRatio = region && Number.isFinite(region.recours_ratio) ? region.recours_ratio : null;
+            const scaleSpan = recoursScale.logMax - recoursScale.logMin;
+            const normalized = recoursRatio === null
+                ? null
+                : scaleSpan <= 0
+                    ? 1
+                    : (Math.log1p(recoursRatio) - recoursScale.logMin) / scaleSpan;
+            const fillColor = normalized === null
+                ? '#f7d8ea'
+                : interpolateColor('f8d5e8', 'ec4899', normalized);
+            const fillOpacity = normalized === null
+                ? 0.18
+                : 0.24 + (normalized * 0.68);
+            return {
+                fillColor,
+                weight: state.region === feature.properties.nom ? 2 : 1,
+                opacity: 1,
+                color: 'rgba(255,255,255,0.85)',
+                fillOpacity,
+            };
+        }
+
+        function refreshMap(regionAggregates) {
+            if (!map) {
+                map = L.map('map', { zoomControl: false }).setView([46.5, 2.4], 5.2);
+                L.control.zoom({ position: 'bottomright' }).addTo(map);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; CartoDB'
+                }).addTo(map);
+            }
+
+            if (geoJsonLayer) geoJsonLayer.remove();
+
+            const recoursScale = getRecoursScale(regionAggregates);
+
+            geoJsonLayer = L.geoJSON(appData.geojson, {
+                style: (feature) => applyMapStyle(feature, regionAggregates, recoursScale),
+                onEachFeature: (feature, layer) => {
+                    const region = regionAggregates.get(feature.properties.nom);
+                    const invitations = region ? Math.round(region.invitations).toLocaleString('fr-FR') : '0';
+                    const recoursRatio = region && Number.isFinite(region.recours_ratio)
+                        ? region.recours_ratio.toFixed(2)
+                        : 'N/A';
+                    layer.on({
+                        mouseover: (event) => {
+                            event.target.setStyle({ fillOpacity: 1, weight: 2 });
+                            event.target.bringToFront();
+                            event.target.openPopup();
+                        },
+                        mouseout: (event) => {
+                            geoJsonLayer.resetStyle(layer);
+                            event.target.closePopup();
+                        },
+                        click: () => {
+                            if (!previewMode) {
+                                state.region = state.region === feature.properties.nom ? 'France entière' : feature.properties.nom;
+                                controls.region.value = state.region;
+                                renderDashboard();
+                            }
+                        }
+                    });
+                    layer.bindPopup(`
+                        <div class="custom-popup">
+                            <div class="custom-popup-kicker">Région</div>
+                            <strong>${feature.properties.nom}</strong>
+                            <div class="custom-popup-grid">
+                                <div class="custom-popup-row">
+                                    <span>Quantité d'invitation</span>
+                                    <b>${invitations}</b>
+                                </div>
+                                <div class="custom-popup-row">
+                                    <span>Taux de recours cumulé</span>
+                                    <b>${recoursRatio}</b>
+                                </div>
+                            </div>
+                        </div>
+                    `, {
+                        closeButton: false,
+                        autoPan: false,
+                        offset: [0, -6]
+                    });
+                }
+            }).addTo(map);
+
+            franceBounds = geoJsonLayer.getBounds();
+            if (state.region !== 'France entière') {
+                geoJsonLayer.eachLayer((layer) => {
+                    if (layer.feature?.properties?.nom === state.region) {
+                        map.flyToBounds(layer.getBounds(), {
+                            padding: [38, 38],
+                            duration: 0.7,
+                            maxZoom: 6.8,
+                        });
+                    }
+                });
+            } else if (franceBounds?.isValid()) {
+                map.flyToBounds(franceBounds, {
+                    padding: [26, 26],
+                    duration: 0.7,
+                    maxZoom: 5.4,
+                });
+            }
+        }
+
+        function renderWeeklyChart(weeklyData) {
+            const labels = weeklyData.map((item) => item.label);
+            const invitations = weeklyData.map((item) => item.invitations);
+            const reimbursements = weeklyData.map((item) => item.reimbursements);
+            const style = getComputedStyle(document.documentElement);
+            const dataset = {
+                labels,
+                datasets: [
+                    {
+                        label: 'Invitations envoyées',
+                        data: invitations,
+                        type: 'line',
+                        yAxisID: 'y2',
+                        borderColor: style.getPropertyValue('--chart-c2').trim(),
+                        tension: 0.35,
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        pointHitRadius: 20
+                    },
+                    {
+                        label: 'Remboursements',
+                        data: reimbursements,
+                        type: 'bar',
+                        yAxisID: 'y1',
+                        backgroundColor: style.getPropertyValue('--chart-c1').trim(),
+                        borderRadius: 6,
+                        barPercentage: 0.62
+                    }
+                ]
+            };
+
+            if (!comboChart) {
+                comboChart = new Chart(document.getElementById('comboChart').getContext('2d'), {
+                    type: 'bar',
+                    data: dataset,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } },
+                        scales: {
+                            x: { grid: { display: false } },
+                            y1: { type: 'linear', position: 'left', grid: { borderDash: [4, 4], drawBorder: false }, beginAtZero: true },
+                            y2: { type: 'linear', position: 'right', grid: { display: false }, beginAtZero: true }
+                        }
+                    }
+                });
+                return;
+            }
+
+            comboChart.data = dataset;
+            comboChart.update();
+        }
+
+        function renderDonut() {
+            const labels = appData.synthetic_profession_distribution.labels;
+            const values = appData.synthetic_profession_distribution.values;
+            const style = getComputedStyle(document.documentElement);
+            const dataset = {
+                labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: [
+                        style.getPropertyValue('--chart-d3').trim(),
+                        style.getPropertyValue('--chart-d2').trim(),
+                        style.getPropertyValue('--chart-d1').trim()
+                    ],
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            };
+
+            if (!donutChart) {
+                donutChart = new Chart(document.getElementById('donutChart').getContext('2d'), {
+                    type: 'doughnut',
+                    data: dataset,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '75%',
+                        plugins: { legend: { position: 'right', labels: { usePointStyle: true, padding: 20 } } }
+                    }
+                });
+                return;
+            }
+
+            donutChart.data = dataset;
+            donutChart.update();
+        }
+
+        function renderDashboard() {
+            const baseFilteredRecords = filterBaseRecords();
+            const regionFilteredRecords = filterRegionRecords(baseFilteredRecords);
+            const weeklyData = aggregateWeekly(regionFilteredRecords);
+            const mapRegionAggregates = aggregateRegions(baseFilteredRecords);
+            renderWeeklyChart(weeklyData);
+            renderDonut();
+            refreshMap(mapRegionAggregates);
+
+            recordCountPill.textContent = `${regionFilteredRecords.length.toLocaleString('fr-FR')} lignes intégrées`;
+            coveragePill.textContent = getCoverageLabel(mapRegionAggregates);
+            resetRegionBtn.disabled = state.region === 'France entière';
+            mapSummary.textContent = state.region === 'France entière'
+                ? 'Survolez une région pour voir les invitations et le taux de recours cumulé.'
+                : `Vue focalisée sur ${state.region}. La carte conserve toutes les régions pour comparaison, tandis que le graphique est filtré.`;
+            chartSummary.textContent = weeklyData.length
+                ? `Semaines visibles: ${weeklyData[0].label} à ${weeklyData[weeklyData.length - 1].label}.`
+                : 'Aucune semaine exploitable sur le filtre courant.';
+        }
+
+        function initControls() {
+            populateSelect(controls.campaign, appData.options.campaigns, state.campaign);
+            populateSelect(controls.region, appData.options.regions, state.region);
+            populateSelect(controls.disease, appData.options.diseases, state.disease);
+            populateSelect(controls.age, appData.options.ages, state.age);
+            populateSelect(controls.primo, appData.options.primo, state.primo);
+
+            if (!previewMode) {
+                for (const [key, select] of Object.entries(controls)) {
+                    select.addEventListener('change', (event) => {
+                        state[key] = event.target.value;
+                        renderDashboard();
+                    });
+                }
+            }
+        }
+
+        toggleBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('collapsed');
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                if (comboChart) comboChart.resize();
+                if (donutChart) donutChart.resize();
+            }, 400);
+        });
+
+        resetRegionBtn.addEventListener('click', () => {
+            if (previewMode) return;
+            state.region = 'France entière';
+            controls.region.value = state.region;
+            renderDashboard();
+        });
+
+        window.addEventListener('load', () => {
+            Chart.defaults.font.family = "'Inter', sans-serif";
+            Chart.defaults.color = '#1e1b4b';
+            initControls();
+            renderDashboard();
+        });
+    </script>
+</body>
+</html>

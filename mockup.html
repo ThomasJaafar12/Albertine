@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNAM Insights - Glassmorphism</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        /* ==========================================================================
+           DESIGN SYSTEM - GLASSMORPHISM LOCKED
+           ========================================================================== */
+        :root {
+            /* Inspiré par votre capture d'écran */
+            --bg-body: linear-gradient(135deg, #f4ebff 0%, #e0e7ff 50%, #fce7f3 100%);
+            --bg-surface: rgba(255, 255, 255, 0.45);
+            --bg-surface-blur: rgba(255, 255, 255, 0.6);
+            --text-primary: #1e1b4b;
+            --text-secondary: #4338ca;
+            --border-color: rgba(255, 255, 255, 0.6);
+            --accent-primary: #ec4899;
+            /* Hot Pink */
+            --accent-secondary: #f472b6;
+            --chart-c1: #ec4899;
+            /* Pink bars */
+            --chart-c2: rgba(255, 255, 255, 0.9);
+            /* White line */
+            --chart-d1: #3b82f6;
+            /* Blue for donut */
+            --chart-d2: #8b5cf6;
+            /* Purple for donut */
+            --chart-d3: #ec4899;
+            /* Pink for donut */
+            --shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+            --map-tiles: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
+
+            --sidebar-width: 320px;
+        }
+
+        /* ==========================================================================
+           GLOBAL LAYOUT
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: var(--bg-body);
+            color: var(--text-primary);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Barre latérale (Sidebar) */
+        .sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-width);
+            background: var(--bg-surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-right: 1px solid var(--border-color);
+            padding: 32px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            overflow-y: auto;
+            z-index: 10;
+            transition: margin-left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .sidebar.collapsed {
+            margin-left: calc(var(--sidebar-width) * -1);
+        }
+
+        .brand {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .brand span {
+            color: var(--accent-primary);
+        }
+
+        /* Form Controls */
+        .filter-section {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .filter-section h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        select {
+            appearance: none;
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.4);
+            color: var(--text-primary);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.875rem;
+            outline: none;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        select:focus {
+            border-color: var(--accent-primary);
+            background: rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.15);
+        }
+
+        /* Toggle Switches */
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .toggle {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.6);
+            border: 1px solid var(--border-color);
+            transition: .4s;
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        input:checked+.slider {
+            background-color: var(--accent-primary);
+            border-color: var(--accent-primary);
+        }
+
+        input:checked+.slider:before {
+            transform: translateX(20px);
+        }
+
+        /* ==========================================================================
+           MAIN AREA & NAVBAR
+           ========================================================================== */
+        .main-wrapper {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Top Navbar */
+        .top-navbar {
+            display: flex;
+            align-items: center;
+            padding: 16px 32px;
+            background: var(--bg-surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-color);
+            gap: 24px;
+            z-index: 5;
+        }
+
+        .toggle-sidebar-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-primary);
+            transition: background 0.2s;
+        }
+
+        .toggle-sidebar-btn:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 8px;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+
+        .nav-links a:hover {
+            background: rgba(255, 255, 255, 0.3);
+            color: var(--text-primary);
+        }
+
+        .nav-links a.active {
+            background: var(--bg-surface-blur);
+            color: var(--text-primary);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Content Area */
+        .main-content {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .header-titles h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 0 0 4px 0;
+            letter-spacing: -1px;
+        }
+
+        .header-titles p {
+            margin: 0;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        /* Visualizations Grid */
+        .viz-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            grid-template-rows: 400px auto;
+            gap: 24px;
+            flex: 1;
+        }
+
+        .card {
+            background: var(--bg-surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            margin-bottom: 20px;
+        }
+
+        .card-header h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .map-card {
+            grid-column: 1 / 2;
+            grid-row: 1 / 3;
+        }
+
+        .chart-card {
+            grid-column: 2 / 3;
+            grid-row: 1 / 2;
+        }
+
+        .donut-card {
+            grid-column: 2 / 3;
+            grid-row: 2 / 3;
+        }
+
+        #map {
+            flex: 1;
+            border-radius: 12px;
+            background: transparent;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+        }
+
+        /* Premium Leaflet Popups */
+        .leaflet-popup-content-wrapper {
+            background: var(--bg-surface-blur);
+            color: var(--text-primary);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+            backdrop-filter: blur(8px);
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        .custom-popup strong {
+            color: var(--accent-primary);
+            font-size: 1.1rem;
+        }
+    </style>
+</head>
+
+<body>
+
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-primary);">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+            </svg>
+            CNAM <span>Insights</span>
+        </div>
+
+        <div class="filter-section">
+            <h3>Paramètres Globaux</h3>
+            <div class="input-group">
+                <label>Année de campagne</label>
+                <select>
+                    <option value="2024">Hiver 2023-2024</option>
+                    <option value="2023">Hiver 2022-2023</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>Régime d'affiliation</label>
+                <select>
+                    <option value="general">Régime Général</option>
+                    <option value="msa">MSA</option>
+                    <option value="inter">InterRégime</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="filter-section" style="margin-top: 16px;">
+            <h3>Démographie</h3>
+            <div class="input-group">
+                <label>Tranche d'âge cible</label>
+                <select>
+                    <option value="all">Toutes tranches</option>
+                    <option value="65+">65 ans et plus</option>
+                    <option value="18-64">18 - 64 ans</option>
+                </select>
+            </div>
+            <div class="toggle-group">
+                <label>Patient en ALD</label>
+                <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+            </div>
+            <div class="toggle-group">
+                <label>Primo-vacciné</label>
+                <label class="toggle"><input type="checkbox"><span class="slider"></span></label>
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-wrapper">
+
+        <nav class="top-navbar">
+            <button class="toggle-sidebar-btn" id="toggleBtn" aria-label="Toggle Sidebar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+            <div class="nav-links">
+                <a href="#" class="active">Campagne Grippe</a>
+                <a href="#">Bilan Prévention (À venir)</a>
+                <a href="#">Dépistage Cancers (À venir)</a>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <header class="header-titles">
+                <h1>Campagne Grippe & Prévention</h1>
+                <p>Analyse des recours et de la couverture vaccinale nationale</p>
+            </header>
+
+            <div class="viz-grid">
+
+                <div class="card map-card">
+                    <div class="card-header">
+                        <h2>Taux de pénétration par région</h2>
+                    </div>
+                    <div id="map"></div>
+                </div>
+
+                <div class="card chart-card">
+                    <div class="card-header">
+                        <h2>Invitations vs Remboursements</h2>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="comboChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card donut-card">
+                    <div class="card-header">
+                        <h2>Répartition par professionnel</h2>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="donutChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ==========================================================================
+        // SIDEBAR TOGGLE LOGIC
+        // ==========================================================================
+        const sidebar = document.getElementById('sidebar');
+        const toggleBtn = document.getElementById('toggleBtn');
+        let comboChart, donutChart, map;
+
+        toggleBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('collapsed');
+
+            // Forcer le redimensionnement de la carte et des graphiques après l'animation CSS (400ms)
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+                if (comboChart) comboChart.resize();
+                if (donutChart) donutChart.resize();
+            }, 400);
+        });
+
+        // ==========================================================================
+        // MOCK DATA GENERATION
+        // ==========================================================================
+        const weeks = ['S40', 'S41', 'S42', 'S43', 'S44', 'S45', 'S46', 'S47', 'S48'];
+        const rembData = [12000, 35000, 85000, 140000, 110000, 95000, 60000, 30000, 15000];
+        const invitData = [300000, 250000, 100000, 50000, 10000, 5000, 2000, 1000, 0];
+
+        const profLabels = ['Pharmaciens', 'Infirmiers', 'Médecins'];
+        const profData = [45, 35, 20];
+
+        // ==========================================================================
+        // CHARTS SETUP (Chart.js)
+        // ==========================================================================
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.color = '#1e1b4b';
+
+        function initCharts() {
+            const ctxCombo = document.getElementById('comboChart').getContext('2d');
+            const ctxDonut = document.getElementById('donutChart').getContext('2d');
+            const style = getComputedStyle(document.documentElement);
+
+            comboChart = new Chart(ctxCombo, {
+                type: 'bar',
+                data: {
+                    labels: weeks,
+                    datasets: [
+                        {
+                            label: 'Invitations envoyées',
+                            data: invitData,
+                            type: 'line',
+                            yAxisID: 'y2',
+                            borderColor: style.getPropertyValue('--chart-c2').trim(),
+                            tension: 0.4,
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            pointHitRadius: 20
+                        },
+                        {
+                            label: 'Remboursements',
+                            data: rembData,
+                            type: 'bar',
+                            yAxisID: 'y1',
+                            backgroundColor: style.getPropertyValue('--chart-c1').trim(),
+                            borderRadius: 6,
+                            barPercentage: 0.6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y1: {
+                            type: 'linear', position: 'left',
+                            grid: { borderDash: [4, 4], drawBorder: false },
+                            beginAtZero: true
+                        },
+                        y2: {
+                            type: 'linear', position: 'right',
+                            grid: { display: false },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            donutChart = new Chart(ctxDonut, {
+                type: 'doughnut',
+                data: {
+                    labels: profLabels,
+                    datasets: [{
+                        data: profData,
+                        backgroundColor: [
+                            style.getPropertyValue('--chart-d3').trim(), // Pink (Pharmaciens)
+                            style.getPropertyValue('--chart-d2').trim(), // Purple (Infirmiers)
+                            style.getPropertyValue('--chart-d1').trim()  // Blue (Médecins)
+                        ],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '75%',
+                    plugins: {
+                        legend: { position: 'right', labels: { usePointStyle: true, padding: 20 } }
+                    }
+                }
+            });
+        }
+
+        // ==========================================================================
+        // MAP SETUP (Leaflet + GeoJSON)
+        // ==========================================================================
+        function initMap() {
+            map = L.map('map', { zoomControl: false }).setView([46.2276, 2.2137], 5);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            L.tileLayer(getComputedStyle(document.documentElement).getPropertyValue('--map-tiles').trim(), {
+                attribution: '&copy; CartoDB'
+            }).addTo(map);
+
+            fetch('https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/regions.geojson')
+                .then(res => res.json())
+                .then(data => {
+                    data.features.forEach(f => {
+                        f.properties.taux = Math.floor(Math.random() * 40) + 30;
+                        f.properties.actes = (Math.random() * 200000 + 50000).toLocaleString('fr-FR', { maximumFractionDigits: 0 });
+                    });
+
+                    const geojsonLayer = L.geoJSON(data, {
+                        style: feature => {
+                            let opacity = (feature.properties.taux - 20) / 60;
+                            return {
+                                fillColor: '#ec4899', // Hot Pink base for map
+                                weight: 1,
+                                opacity: 1,
+                                color: 'rgba(255,255,255,0.8)',
+                                fillOpacity: Math.max(0.15, Math.min(opacity, 0.9))
+                            };
+                        },
+                        onEachFeature: (feature, layer) => {
+                            layer.on({
+                                mouseover: (e) => {
+                                    e.target.setStyle({ fillOpacity: 1, weight: 2 });
+                                    e.target.bringToFront();
+                                },
+                                mouseout: (e) => {
+                                    geojsonLayer.resetStyle(e.target);
+                                }
+                            });
+
+                            layer.bindPopup(`
+                                <div class="custom-popup">
+                                    <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-secondary)">Région</div>
+                                    <strong>${feature.properties.nom}</strong>
+                                    <div style="margin-top: 12px; display: flex; justify-content: space-between; gap: 20px;">
+                                        <div><div style="font-size: 0.75rem;">Couverture</div><div style="font-weight: 600;">${feature.properties.taux}%</div></div>
+                                        <div><div style="font-size: 0.75rem;">Actes</div><div style="font-weight: 600;">${feature.properties.actes}</div></div>
+                                    </div>
+                                </div>
+                            `, { closeButton: false });
+                        }
+                    }).addTo(map);
+                });
+        }
+
+        window.onload = () => {
+            initCharts();
+            initMap();
+        };
+    </script>
+</body>
+
+</html>
